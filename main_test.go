@@ -27,6 +27,11 @@ func TestCLI(t *testing.T) {
 		{"missing section", "", []string{"--section", "Missing"}, 1, "ERROR", 0},
 		{"deadline while reading body", "stall", []string{"--seconds", "0.1"}, 124, "TIMED_OUT", 1},
 		{"HTTP failure without retry", "http error", nil, 1, "ERROR", 1},
+		{"unexpected tool call", `{"choices":[{"message":{"content":"ready","tool_calls":[{"id":"call_1"}]},"finish_reason":"stop"}]}`, nil, 2, "INCOMPLETE", 1},
+		{"unexpected legacy action", `{"choices":[{"finish_reason":"stop","message":{"content":"ready","function_call":{"name":"test","arguments":"{}"}}}]}`, nil, 2, "INCOMPLETE", 1},
+		{"malformed JSON", `{"choices":[`, nil, 1, "ERROR", 1},
+		{"redirect is not followed", "redirect", nil, 1, "ERROR", 1},
+		{"oversized response", "oversized", nil, 1, "ERROR", 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls atomic.Int32
@@ -42,7 +47,7 @@ func TestCLI(t *testing.T) {
 				if string(data["model"]) != `"arbitrary/model"` || data["tools"] != nil {
 					t.Error("model mismatch or tools exposed")
 				}
-				if tc.name == "portable" && (string(data["chat_template_kwargs"]) != `{"enable_thinking":false}` || strings.Contains(string(data["messages"]), "omit me")) {
+				if tc.name == "portable" && (string(data["chat_template_kwargs"]) != `{"enable_thinking":false}` || strings.Contains(string(data["messages"]), "omit me") || !strings.Contains(string(data["messages"]), "Keep this too") || !strings.Contains(string(data["messages"]), "After fence")) {
 					t.Error("options or section isolation failed")
 				}
 				if tc.name != "portable" && data["chat_template_kwargs"] != nil {
@@ -55,6 +60,10 @@ func TestCLI(t *testing.T) {
 					<-r.Context().Done()
 				case "http error":
 					http.Error(w, "hidden upstream response", 503)
+				case "redirect":
+					http.Redirect(w, r, "/unexpected-destination", http.StatusTemporaryRedirect)
+				case "oversized":
+					io.WriteString(w, strings.Repeat("x", (1<<20)+1))
 				default:
 					io.WriteString(w, tc.reply)
 				}
@@ -68,7 +77,7 @@ func TestCLI(t *testing.T) {
 				t.Setenv("CONSULT_REQUEST_OPTIONS", `{"chat_template_kwargs":{"enable_thinking":false}}`)
 			}
 			f := filepath.Join(t.TempDir(), "note.md")
-			if err := os.WriteFile(f, []byte("# Keep\nUse this\n## Detail\nKeep this too\n# Drop\nomit me\n"), 0600); err != nil {
+			if err := os.WriteFile(f, []byte("# Keep\nUse this\n## Detail\nKeep this too\n```markdown\n# Not a real heading\n```\nAfter fence\n# Drop\nomit me\n"), 0600); err != nil {
 				t.Fatal(err)
 			}
 			var out strings.Builder

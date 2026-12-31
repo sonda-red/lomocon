@@ -35,6 +35,10 @@ Unset it when switching to a provider that doesn't support it. If the provider r
 - `--seconds 20` is the default elapsed budget. It covers the HTTP exchange and response-body read. There are no application retries, redirects, agent tools, or fallback providers. Timeout cancels the client request.
 - JSON goes to stdout. Exit `0` = `OK`, `1` = `ERROR`, `2` = `INCOMPLETE`, `124` = `TIMED_OUT`. Treat only `OK` as an answer to review. On timeout, finish the user task directly rather than automatically retrying.
 
+When the provider reports both counts, `OK` and `INCOMPLETE` results include `usage.prompt_tokens` and `usage.completion_tokens`. Missing, partial, negative or malformed counts are omitted, not estimated. An absent `usage` field does **not** mean zero work. Count incomplete attempts too. `seconds` is elapsed client time, not GPU time.
+
+For extraction, name the output fields and their order. For example, ask for `[file, operation, error, line_number]` as a JSON array, then compare the values to that line in the original file. A successful response is not a diagnosis. Prefer ordinary search when the exact strings are known.
+
 The tests use a local HTTP server; they don't need credentials or an inference endpoint.
 
 ## Commit attribution

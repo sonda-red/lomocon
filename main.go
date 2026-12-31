@@ -32,12 +32,32 @@ func (l *listFlag) Set(value string) error {
 	return nil
 }
 
+type tokenUsage struct {
+	PromptTokens     *int64 `json:"prompt_tokens"`
+	CompletionTokens *int64 `json:"completion_tokens"`
+}
+
+func parseUsage(raw json.RawMessage) *tokenUsage {
+	var u tokenUsage
+	if err := json.Unmarshal(raw, &u); err != nil {
+		return nil
+	}
+	if u.PromptTokens == nil || u.CompletionTokens == nil {
+		return nil
+	}
+	if *u.PromptTokens < 0 || *u.CompletionTokens < 0 {
+		return nil
+	}
+	return &u
+}
+
 type result struct {
-	Status  string   `json:"status"`
-	Answer  string   `json:"answer,omitempty"`
-	Detail  string   `json:"detail,omitempty"`
-	Missing []string `json:"missing,omitempty"`
-	Seconds float64  `json:"seconds"`
+	Usage   *tokenUsage `json:"usage,omitempty"`
+	Status  string      `json:"status"`
+	Answer  string      `json:"answer,omitempty"`
+	Detail  string      `json:"detail,omitempty"`
+	Missing []string    `json:"missing,omitempty"`
+	Seconds float64     `json:"seconds"`
 }
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
@@ -98,7 +118,7 @@ func run(args []string, out, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithDeadline(context.Background(), start.Add(time.Duration(*seconds*float64(time.Second))))
 	defer cancel()
-	answer, finish, err := consult(ctx, target, os.Getenv("CONSULT_API_KEY"), payload)
+	answer, finish, usage, err := consult(ctx, target, os.Getenv("CONSULT_API_KEY"), payload)
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return emit(result{Status: "TIMED_OUT"}, 124)
 	}
@@ -112,9 +132,9 @@ func run(args []string, out, stderr io.Writer) int {
 		}
 	}
 	if answer == "" || finish != "stop" || len(missing) > 0 {
-		return emit(result{Status: "INCOMPLETE", Missing: missing}, 2)
+		return emit(result{Status: "INCOMPLETE", Missing: missing, Usage: usage}, 2)
 	}
-	return emit(result{Status: "OK", Answer: answer}, 0)
+	return emit(result{Status: "OK", Answer: answer, Usage: usage}, 0)
 }
 
 func endpoint(base string) (string, error) {
@@ -233,10 +253,10 @@ func requestBody(model, question, source string, creative bool, extra string) ([
 	return json.Marshal(payload)
 }
 
-func consult(ctx context.Context, target, key string, payload []byte) (string, string, error) {
+func consult(ctx context.Context, target, key string, payload []byte) (string, string, *tokenUsage, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target, bytes.NewReader(payload))
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if key != "" {
@@ -245,29 +265,37 @@ func consult(ctx context.Context, target, key string, payload []byte) (string, s
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", "", fmt.Errorf("endpoint returned HTTP %d", resp.StatusCode)
+		return "", "", nil, fmt.Errorf("endpoint returned HTTP %d", resp.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, outputLimit+1))
 	if err != nil {
-		return "", "", err
+		return "", "", nil, err
 	}
 	if len(body) > outputLimit {
-		return "", "", errors.New("response too large")
+		return "", "", nil, errors.New("response too large")
 	}
 	var parsed struct {
+		Usage   json.RawMessage `json:"usage"`
 		Choices []struct {
 			Finish  string `json:"finish_reason"`
 			Message struct {
-				Content string `json:"content"`
+				Content      string            `json:"content"`
+				ToolCalls    []json.RawMessage `json:"tool_calls"`
+				FunctionCall *json.RawMessage  `json:"function_call"`
 			} `json:"message"`
 		} `json:"choices"`
 	}
 	if json.Unmarshal(body, &parsed) != nil || len(parsed.Choices) != 1 {
-		return "", "", errors.New("invalid chat completions response")
+		return "", "", nil, errors.New("invalid chat completions response")
 	}
-	return strings.TrimSpace(parsed.Choices[0].Message.Content), parsed.Choices[0].Finish, nil
+	usage := parseUsage(parsed.Usage)
+	choice := parsed.Choices[0]
+	if len(choice.Message.ToolCalls) != 0 || choice.Message.FunctionCall != nil {
+		return "", "tool_calls", usage, nil
+	}
+	return strings.TrimSpace(choice.Message.Content), choice.Finish, usage, nil
 }
