@@ -1,0 +1,4 @@
+/qwen-consult
+/dist/
+.env
+.env.*
