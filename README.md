@@ -1,16 +1,16 @@
-# qwen-consult
+# lomocon
 
-One bounded, tool-free request to an OpenAI-compatible Chat Completions server. Despite the historical name, no Qwen model or endpoint is built in. There are no runtime dependencies beyond the Go binary and your system's TLS trust store.
+Local model consult: one bounded, tool-free request to an OpenAI-compatible Chat Completions server. No model or endpoint is built in. There are no runtime dependencies beyond the Go binary and your system's TLS trust store.
 
 ## Build and run
 
 ```sh
 go test ./...
-go build -o "$HOME/.local/bin/qwen-consult" .
+go build -o "$HOME/.local/bin/lomocon" .
 
 export CONSULT_BASE_URL=https://your-server.example/v1
 export CONSULT_MODEL=vendor/model
-qwen-consult notes.md 'What was decided? One line per person.' --section Decisions
+lomocon notes.md 'What was decided? One line per person.' --section Decisions
 ```
 
 | Setting | Meaning |

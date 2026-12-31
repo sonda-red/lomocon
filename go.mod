@@ -1,3 +1,3 @@
-module sonda.red/qwen-consult
+module sonda.red/lomocon
 
 go 1.22

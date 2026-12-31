@@ -53,7 +53,7 @@ func run(args []string, out, stderr io.Writer) int {
 		return code
 	}
 	fail := func(err error) int { return emit(result{Status: "ERROR", Detail: err.Error()}, 1) }
-	flags := flag.NewFlagSet("qwen-consult", flag.ContinueOnError)
+	flags := flag.NewFlagSet("lomocon", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	base := flags.String("base-url", os.Getenv("CONSULT_BASE_URL"), "API base URL, e.g. https://host/v1")
 	model := flags.String("model", os.Getenv("CONSULT_MODEL"), "chat model ID")
@@ -63,7 +63,7 @@ func run(args []string, out, stderr io.Writer) int {
 	var required listFlag
 	flags.Var(&required, "require", "literal expected in answer (repeatable)")
 	flags.Usage = func() {
-		fmt.Fprintln(stderr, "Usage: qwen-consult [flags] FILE QUESTION\n       qwen-consult FILE QUESTION [flags]")
+		fmt.Fprintln(stderr, "Usage: lomocon [flags] FILE QUESTION\n       lomocon FILE QUESTION [flags]")
 		flags.PrintDefaults()
 	}
 	if len(args) >= 2 && !strings.HasPrefix(args[0], "-") {
