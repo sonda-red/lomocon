@@ -36,3 +36,11 @@ Unset it when switching to a provider that doesn't support it. If the provider r
 - JSON goes to stdout. Exit `0` = `OK`, `1` = `ERROR`, `2` = `INCOMPLETE`, `124` = `TIMED_OUT`. Treat only `OK` as an answer to review. On timeout, finish the user task directly rather than automatically retrying.
 
 The tests use a local HTTP server; they don't need credentials or an inference endpoint.
+
+## Commit attribution
+
+Commits created by the S0nder agent carry an `Agent: S0nder` trailer. The trailer identifies the agent's contribution; the Git signature identifies the signing key. To list S0nder commits:
+
+```sh
+git log --grep='^Agent: S0nder$'
+```
